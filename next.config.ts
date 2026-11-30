@@ -23,6 +23,7 @@ if (supabaseUrl) {
 }
 
 const nextConfig: NextConfig = {
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {},
   async headers() {
     return [
@@ -33,6 +34,11 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    // Local Storage is loopback-only. Production keeps Next's private-IP denial.
+    dangerouslyAllowLocalIP:
+      process.env.NODE_ENV === "development" &&
+      publicMediaPattern?.protocol === "http:" &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(publicMediaPattern.hostname),
     remotePatterns: publicMediaPattern ? [publicMediaPattern] : [],
   },
 };

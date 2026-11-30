@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useRef } from "react";
+import { ProductImagePicker } from "./product-image-picker";
+import { submitPreparedProductAction } from "@/features/products/client-submit";
 import { useFormStatus } from "react-dom";
 import {
   createProductAction,
@@ -24,15 +26,27 @@ type EditableProduct = {
 const fieldClass =
   "mt-2 min-h-11 w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-neutral-900";
 
-function SubmitButton({ editing }: { editing: boolean }) {
+function SubmitButton({
+  editing,
+  preparing,
+}: {
+  editing: boolean;
+  preparing: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || preparing}
       className="min-h-11 rounded-md bg-brand-700 px-5 py-2 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
     >
-      {pending ? "Menyimpan…" : editing ? "Simpan Perubahan" : "Buat Produk"}
+      {preparing
+        ? "Menyiapkan foto…"
+        : pending
+          ? "Menyimpan dan mengunggah…"
+          : editing
+            ? "Simpan Perubahan"
+            : "Buat Produk"}
     </button>
   );
 }
@@ -49,11 +63,29 @@ export function ProductForm({
   const action = product
     ? updateProductAction.bind(null, product.id)
     : createProductAction;
-  const [state, formAction] = useActionState(action, initialProductActionState);
+  const [preparing, setPreparing] = useState(false);
+  const submitting = useRef(false);
+  const [state, formAction] = useActionState(
+    async (state: typeof initialProductActionState, data: FormData) => {
+      try {
+        return await submitPreparedProductAction(action, state, data);
+      } finally {
+        submitting.current = false;
+      }
+    },
+    initialProductActionState,
+  );
   const error = (field: string) => state.fieldErrors?.[field]?.[0];
 
   return (
-    <form action={formAction} className="mt-8 space-y-5">
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        if (preparing || submitting.current) event.preventDefault();
+        else submitting.current = true;
+      }}
+      className="mt-8 space-y-5"
+    >
       {state.message ? (
         <p
           role="status"
@@ -201,23 +233,9 @@ export function ProductForm({
           deskripsi.
         </p>
         {!product ? (
-          <Field label="Foto produk (opsional)" name="images">
-            <input
-              id="images"
-              name="images"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
-              className={fieldClass}
-              aria-describedby="images-help"
-            />
-            <p id="images-help" className="mt-1 text-sm text-neutral-600">
-              Maksimal 5 foto, masing-masing 5 MB. Format JPG, PNG, atau WebP.
-              Foto pertama menjadi cover.
-            </p>
-          </Field>
+          <ProductImagePicker id="images" onBusy={setPreparing} />
         ) : null}
-        <SubmitButton editing={Boolean(product)} />
+        <SubmitButton editing={Boolean(product)} preparing={preparing} />
       </fieldset>
     </form>
   );
