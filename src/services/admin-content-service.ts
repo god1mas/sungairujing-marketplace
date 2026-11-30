@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { classifyPrismaError } from "@/lib/db/prisma-error-diagnostic";
 import { requireSuperAdmin } from "@/lib/auth/authorization";
 import { normalizeWhatsAppNumber } from "@/lib/auth/whatsapp";
 import { createSlug } from "@/lib/slug";
@@ -14,6 +15,8 @@ import {
 } from "@/features/admin-content/schemas";
 import * as repo from "@/repositories/admin-content-repository";
 export class AdminContentConflictError extends Error {}
+export class CategoryConflictError extends Error {}
+export class CategoryNotFoundError extends Error {}
 const authorize = requireSuperAdmin;
 export const getOverview = async () => {
   await authorize();
@@ -90,7 +93,18 @@ export const getCategories = async () => {
 export const saveCategory = async (id: string | undefined, raw: unknown) => {
   await authorize();
   const data = categorySchema.parse(raw);
-  return repo.saveCategory({ id, ...data, slug: createSlug(data.name) });
+  if (id !== undefined) z.uuid().parse(id);
+  const slug = createSlug(data.name);
+  if (await repo.findCategoryConflict(slug, data.name, id))
+    throw new CategoryConflictError();
+  try {
+    return await repo.saveCategory({ id, ...data, slug });
+  } catch (error) {
+    const { code } = classifyPrismaError(error);
+    if (code === "P2002") throw new CategoryConflictError();
+    if (code === "P2025") throw new CategoryNotFoundError();
+    throw error;
+  }
 };
 export const deleteCategory = async (id: string) => {
   await authorize();
