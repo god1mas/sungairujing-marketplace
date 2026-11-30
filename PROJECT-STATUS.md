@@ -1,5 +1,9 @@
 # Project Status
 
+## Local Production hotfix — 1 December 2026 integration
+
+The category, product-image, and bounded catalog-read fixes are integrated as focused **local-only commits** on `release/production-hotfix-20261130` in the primary workspace, based on `origin/main` at `3347c408`. The original 58-file work and 31-file hotfix have separate recoverable local checkpoints; the six compact catalog UI files remain excluded from this release. Full Vitest coverage via two bounded shards: 418 PASS / 4 SKIP; separate real local Storage integration: 3 PASS; disposable authentication integration: 1 PASS; Playwright local-provider workflow: 1 PASS at 320/360/390/1440 px, including five stored product photos. Lint, typecheck, full format check, Next.js/Serwist build, and `git diff --check` pass. No push or deployment is authorized. Production P2024 upstream root cause remains **UNVERIFIED**; this release contains a mitigation, not a proven resolution. Banner and private-evidence upload transport limitations remain. See `docs/PRODUCTION-HOTFIX-2026-11-30.md` for evidence and release prerequisites.
+
 ## Current Phase
 
 Post-baseline Admin Username Authentication Migration — **PRODUCTION AUTHENTICATION VERIFIED; GIT RECONCILIATION PENDING**. The additive Production migration and exact-ID username provisioning passed. Deployment `dpl_D1CpvYqv5RbQGUyJHqyXFpC4pp3K` is live at `https://umkmdesasungairujing.web.id` from the verified release source snapshot `304a77760177fd1bd569a71d516ef8a4a81b06f9`. Operator-controlled Super Admin and Merchant authentication checks passed. Preview-specific tests were skipped by operator decision. Password rotation and reconciliation of `origin/main` remain pending; no new Production deployment is authorized by this status update.
