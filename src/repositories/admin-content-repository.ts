@@ -1,4 +1,9 @@
-import { MerchantStatus, ModerationActionType, Prisma } from "@prisma/client";
+import {
+  GlobalUserRole,
+  MerchantStatus,
+  ModerationActionType,
+  Prisma,
+} from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { classifyPrismaError } from "@/lib/db/prisma-error-diagnostic";
 import type { StorageObjectReference } from "@/lib/storage/types";
@@ -106,15 +111,54 @@ export const permanentlyDeleteMerchant = (input: {
       });
       await tx.merchant.delete({ where: { id: input.id } });
       const userIds = merchant.memberships.map((m) => m.userId);
+      let retainedAccounts = 0;
+      let releasedAccounts = 0;
       for (const userId of userIds) {
         const remaining = await tx.merchantMembership.count({
           where: { userId },
         });
-        if (!remaining)
-          await tx.user.update({
-            where: { id: userId },
-            data: { isActive: false },
-          });
+        if (remaining) continue;
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: {
+            globalRole: true,
+            isActive: true,
+            adminUsername: true,
+            _count: {
+              select: {
+                moderationActions: true,
+                createdBanners: true,
+                createdFeaturedMerchants: true,
+                suspendedMerchants: true,
+                suspendedProducts: true,
+                reviewedVerificationSubmissions: true,
+                reviewedReports: true,
+              },
+            },
+          },
+        });
+        if (!user) continue;
+        const hasHistoricalReferences = Object.values(user._count).some(
+          (count) => count > 0,
+        );
+        if (
+          user.globalRole === GlobalUserRole.USER &&
+          user.isActive &&
+          user.adminUsername === null &&
+          !hasHistoricalReferences
+        ) {
+          // This also revokes the former account's reset tokens and sessions.
+          await tx.user.delete({ where: { id: userId } });
+          releasedAccounts += 1;
+        } else {
+          // Preserve administrative/audit identity and security-disabled accounts.
+          if (user.isActive && user.globalRole === GlobalUserRole.USER)
+            await tx.user.update({
+              where: { id: userId },
+              data: { isActive: false },
+            });
+          retainedAccounts += 1;
+        }
       }
       const storageReferences: StorageObjectReference[] = [
         ...[merchant.logoStorageKey]
@@ -133,7 +177,7 @@ export const permanentlyDeleteMerchant = (input: {
           })),
         ),
       ];
-      return { storageReferences };
+      return { storageReferences, releasedAccounts, retainedAccounts };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );

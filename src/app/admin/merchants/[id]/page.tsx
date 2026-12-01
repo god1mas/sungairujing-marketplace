@@ -130,7 +130,9 @@ export default async function Page({
             className="mt-2 min-h-11 w-full rounded-md border border-error-border bg-white px-3 sm:max-w-xl"
           />
           <p className="mt-2 text-sm text-neutral-600">
-            Tindakan ini tidak dapat dibatalkan.
+            Tindakan ini tidak dapat dibatalkan. Nomor WhatsApp akun merchant
+            hanya dapat didaftarkan ulang jika akun tersebut tidak lagi memiliki
+            merchant lain atau riwayat yang wajib dipertahankan.
           </p>
           <button className="mt-4 min-h-11 rounded-md bg-error-text px-4 font-bold text-white hover:bg-red-800">
             Hapus merchant permanen

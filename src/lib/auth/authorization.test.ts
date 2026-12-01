@@ -78,6 +78,13 @@ describe("authorization foundation", () => {
       ),
     ).rejects.toBeInstanceOf(UnauthenticatedError);
 
+    // A permanently deleted merchant account must invalidate its old JWT.
+    await expect(
+      requireAuthenticatedUser(
+        dependencies({ findUser: vi.fn().mockResolvedValue(null) }),
+      ),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
+
     await expect(
       requireAuthenticatedUser(
         dependencies({

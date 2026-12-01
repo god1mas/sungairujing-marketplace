@@ -153,7 +153,17 @@ export async function updateMerchantAction(id: string, fd: FormData) {
   done();
 }
 export async function deleteMerchantAction(id: string, fd: FormData) {
-  await service.deleteMerchant(id, String(fd.get("confirmation")));
+  const result = await service.deleteMerchant(
+    id,
+    String(fd.get("confirmation")),
+  );
   done();
-  redirect("/admin/merchants");
+  const warning = result.storageCleanupFailed
+    ? result.retainedAccounts
+      ? "storage-account"
+      : "storage"
+    : result.retainedAccounts
+      ? "account"
+      : "";
+  redirect(`/admin/merchants${warning ? `?warning=${warning}` : ""}`);
 }

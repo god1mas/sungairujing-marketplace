@@ -73,18 +73,29 @@ export const deleteMerchant = async (
     actorUserId: actor.id,
   });
   if (!result) throw new AdminContentConflictError();
-  if (!result.storageReferences.length) return result;
+  if (!result.storageReferences.length)
+    return { ...result, storageCleanupFailed: false };
 
-  const storage = (dependencies.createStorage ?? createSupabaseStorage)();
-  const cleanupResults = await Promise.allSettled(
-    result.storageReferences.map((reference) => storage.remove(reference)),
-  );
-  const cleanupFailure = cleanupResults.find(
-    (cleanupResult) => cleanupResult.status === "rejected",
-  );
-  if (cleanupFailure) throw cleanupFailure.reason;
+  try {
+    const storage = (dependencies.createStorage ?? createSupabaseStorage)();
+    const cleanupResults = await Promise.allSettled(
+      result.storageReferences.map((reference) => storage.remove(reference)),
+    );
+    const failedCount = cleanupResults.filter(
+      (cleanupResult) => cleanupResult.status === "rejected",
+    ).length;
+    if (failedCount) {
+      console.error("merchant-storage-cleanup-failed", { failedCount });
+      return { ...result, storageCleanupFailed: true };
+    }
+  } catch {
+    console.error("merchant-storage-cleanup-failed", {
+      failedCount: result.storageReferences.length,
+    });
+    return { ...result, storageCleanupFailed: true };
+  }
 
-  return result;
+  return { ...result, storageCleanupFailed: false };
 };
 export const getCategories = async () => {
   await authorize();
