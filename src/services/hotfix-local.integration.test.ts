@@ -54,10 +54,11 @@ beforeAll(async () => {
   })
     .png()
     .toBuffer();
-  files = [
-    new File([data], "valid-1.png", { type: "image/png" }),
-    new File([data], "valid-2.png", { type: "image/png" }),
-  ];
+  files = Array.from(
+    { length: 5 },
+    (_, index) =>
+      new File([data], `valid-${index + 1}.png`, { type: "image/png" }),
+  );
 });
 afterAll(async () => {
   if (!db) return;
@@ -98,7 +99,7 @@ describe.skipIf(!enabled)("real local Storage compensation", () => {
       const uploaded: StorageObjectReference[] = [];
       const upload = storage.upload.bind(storage);
       storage.upload = async (input) => {
-        if (failure === "storage-failure" && uploaded.length === 1)
+        if (failure === "storage-failure" && uploaded.length === 4)
           throw new Error("Controlled failure");
         const reference = await upload(input);
         uploaded.push(reference);
@@ -130,7 +131,7 @@ describe.skipIf(!enabled)("real local Storage compensation", () => {
           files,
         ),
       ).rejects.toThrow();
-      expect(uploaded.length).toBeGreaterThan(0);
+      expect(uploaded.length).toBe(failure === "storage-failure" ? 4 : 5);
       expect(await db!.product.count({ where: { merchantId } })).toBe(0);
       for (const reference of uploaded) {
         const response = await fetch(

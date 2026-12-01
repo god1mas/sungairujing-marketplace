@@ -184,13 +184,14 @@ test("category mutations and realistic multiple-photo uploads on local providers
         );
       expect(prepared.every((size) => size <= 500 * 1024)).toBe(true);
       let posted = 0;
+      const postSizes: number[] = [];
       await merchantPage.route("**/dashboard/products/new", async (route) => {
         if (route.request().method() === "POST") {
           posted++;
           await new Promise((resolve) => setTimeout(resolve, 500));
-          expect(route.request().postDataBuffer()!.length).toBeLessThan(
-            4 * 1024 * 1024,
-          );
+          const requestBytes = route.request().postDataBuffer()!.length;
+          postSizes.push(requestBytes);
+          expect(requestBytes).toBeLessThan(4 * 1024 * 1024);
         }
         await route.continue();
       });
@@ -304,11 +305,133 @@ test("category mutations and realistic multiple-photo uploads on local providers
         exact: true,
       });
       await expect(publicImage).toBeVisible();
+      await expect
+        .poll(() =>
+          publicImage.evaluate(
+            (image: HTMLImageElement) =>
+              image.complete && image.naturalWidth > 0,
+          ),
+        )
+        .toBe(true);
+
+      // Exercise the transport budget with all five original photos in one CREATE.
+      const fivePhotoName = `Produk Lima Foto QA ${suffix}`;
+      await merchantPage.goto(`${base}/dashboard/products/new`);
+      await merchantPage
+        .getByLabel("Nama produk", { exact: true })
+        .fill(fivePhotoName);
+      await merchantPage
+        .getByLabel("Deskripsi", { exact: true })
+        .fill("Lima foto smartphone dalam satu unggahan lokal.");
+      await merchantPage.getByLabel("Harga", { exact: true }).fill("35000");
+      await merchantPage.getByLabel("Satuan", { exact: true }).fill("buah");
+      await merchantPage
+        .getByLabel("Kategori", { exact: true })
+        .selectOption(category.id);
+      await merchantPage
+        .locator("#images")
+        .setInputFiles([
+          photos[0],
+          photos[1],
+          photos[2],
+          photos[0],
+          photos[1],
+          photos[2],
+        ]);
+      await expect(merchantPage.locator("#images-status")).toContainText(
+        "Pilih maksimal 5 foto.",
+      );
+      await merchantPage
+        .locator("#images")
+        .setInputFiles([photos[0], photos[1], photos[2], photos[0], photos[1]]);
+      await expect(merchantPage.locator("#images-status")).toContainText(
+        "5 foto siap",
+        { timeout: 45_000 },
+      );
+      const fivePrepared = await merchantPage
+        .locator("#images")
+        .evaluate((input: HTMLInputElement) =>
+          Array.from(input.files ?? []).map((file) => ({
+            size: file.size,
+            type: file.type,
+          })),
+        );
+      expect(fivePrepared).toHaveLength(5);
+      expect(fivePrepared.every((file) => file.type === "image/webp")).toBe(
+        true,
+      );
+      expect(fivePrepared.every((file) => file.size <= 500 * 1024)).toBe(true);
       expect(
-        await publicImage.evaluate(
-          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
-        ),
-      ).toBe(true);
+        fivePrepared.reduce((total, file) => total + file.size, 0),
+      ).toBeLessThan(3 * 1024 * 1024);
+      for (const width of [320, 360, 390, 1440]) {
+        await merchantPage.setViewportSize({ width, height: 900 });
+        expect(
+          await merchantPage.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await merchantPage.screenshot({
+          path: join(directory, `five-photo-upload-${width}.png`),
+          fullPage: true,
+        });
+      }
+      await merchantPage
+        .getByRole("button", { name: "Buat Produk", exact: true })
+        .click();
+      await expect(merchantPage).toHaveURL(
+        /\/dashboard\/products\?created=1$/,
+        { timeout: 60_000 },
+      );
+      expect(posted).toBe(2);
+      expect(postSizes).toHaveLength(2);
+      const fivePhotoProduct = await db.product.findFirstOrThrow({
+        where: { merchantId: merchant.id, name: fivePhotoName },
+        include: { images: true },
+      });
+      expect(
+        await db.product.count({ where: { merchantId: merchant.id } }),
+      ).toBe(2);
+      expect(fivePhotoProduct.images).toHaveLength(5);
+      expect(
+        fivePhotoProduct.images.filter((image) => image.isCover),
+      ).toHaveLength(1);
+      for (const image of fivePhotoProduct.images) {
+        const response = await fetch(
+          `${process.env.SUPABASE_URL}/storage/v1/object/public/public-media/${image.storageKey}`,
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toContain("image/webp");
+      }
+      await page.goto(`${base}/products`);
+      await expect(
+        page.getByRole("link", { name: `Lihat ${fivePhotoName}`, exact: true }),
+      ).toBeVisible();
+      const fivePhotoPublicImage = page.getByAltText(`Foto ${fivePhotoName}`, {
+        exact: true,
+      });
+      await expect(fivePhotoPublicImage).toBeVisible();
+      await expect
+        .poll(() =>
+          fivePhotoPublicImage.evaluate(
+            (image: HTMLImageElement) =>
+              image.complete && image.naturalWidth > 0,
+          ),
+        )
+        .toBe(true);
+      for (const width of [320, 360, 390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        await expect(fivePhotoPublicImage).toBeVisible();
+        await page.screenshot({
+          path: join(directory, `five-photo-catalog-${width}.png`),
+          fullPage: true,
+        });
+      }
       await merchantPage.goto(`${base}/admin/categories`);
       await expect(merchantPage).toHaveURL(`${base}/dashboard`);
       const referenced = page.getByRole("form", {
@@ -332,13 +455,15 @@ test("category mutations and realistic multiple-photo uploads on local providers
         .toBe(false);
       expect(
         await db.product.count({ where: { categoryId: category.id } }),
-      ).toBe(1);
+      ).toBe(2);
       console.log(
         JSON.stringify({
           event: "hotfix-local-browser-pass",
           viewports: [320, 360, 390, 1440],
           originalBytes: photos.map((photo) => photo.buffer.length),
           preparedBytes: prepared,
+          fivePhotoPreparedBytes: fivePrepared.map((file) => file.size),
+          fivePhotoRequestBytes: postSizes[1],
           actualStorage: true,
           database: "isolated-local-only",
         }),
