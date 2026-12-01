@@ -2,6 +2,12 @@
 
 Status: category and product-image fixes verified locally; Production database root-cause investigation remains PENDING. No release is authorized by this document.
 
+## Phase 5A security release gate — 1 December 2026
+
+Phase 5 stopped before any remote mutation when `npm audit --json` reported 11 moderate and 1 critical finding. The critical path was root development dependency `eslint@9.39.5` → `cross-spawn@7.0.6`. The upstream advisories [CVE-2026-137199](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), [CVE-2026-137197](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f), and [CVE-2026-137198](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-m6qr-m48x-3xhh) affect that installed version on Windows. Registry metadata confirms `7.1.2` is published and satisfies ESLint's existing `^7.0.6` range. A normal targeted `npm update cross-spawn` changed only its version, tarball URL, and integrity in `package-lock.json`; no override or direct dependency was added.
+
+After the update, `npm ls cross-spawn --all` resolves only `7.1.2`. Both `npm audit --audit-level=high` and its `--omit=dev` variant exit successfully with zero high/critical findings; 11 moderate full-tree and 5 moderate production-tree findings remain outside this targeted remediation. Lint, typecheck, format check, six focused category/upload test files (26 tests), both bounded full-suite shards (112 files PASS / 2 SKIP; 418 tests PASS / 4 SKIP), and the Next.js/Serwist production build (30 pages) pass. The unchanged hotfix integration and browser evidence above still apply; no new Production mutation test was performed. Phase 5 GitHub release and deployment remain not started. Production P2024 remains an unverified root-cause risk.
+
 ## Phase 3 integration — 1 December 2026
 
 This section supersedes the historical workspace and release-gate notes below; the 30 November evidence remains for traceability. The primary workspace now hosts `release/production-hotfix-20261130` based on `origin/main` at `3347c408`. Separate local recovery checkpoints preserve all 58 original primary changes (authentication and compact catalog UI) and all 31 original hotfix-worktree changes. The compact catalog UI is excluded from the hotfix release. Two focused local commits cover category mutations and product photos; the database mitigation and this documentation are the final focused commit. No push, merge, deployment, Production data mutation, or Production configuration change occurred.
