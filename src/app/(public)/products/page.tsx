@@ -34,10 +34,12 @@ export default async function ProductsPage({
 }) {
   const query = parseCatalogQuery(await searchParams);
 
-  const result = await Promise.all([
-    getPublicCatalog(query),
-    getPublicCatalogFilterOptions(),
-  ]).catch(() => null);
+  // Each reader uses a transaction. Do not compete for two pool slots per page.
+  const result = await (async () => {
+    const catalog = await getPublicCatalog(query);
+    const options = await getPublicCatalogFilterOptions();
+    return [catalog, options] as const;
+  })().catch(() => null);
 
   if (!result) {
     return (

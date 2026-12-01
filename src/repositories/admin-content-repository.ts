@@ -1,5 +1,6 @@
 import { MerchantStatus, ModerationActionType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import { classifyPrismaError } from "@/lib/db/prisma-error-diagnostic";
 import type { StorageObjectReference } from "@/lib/storage/types";
 export const getAdminOverview = () =>
   prisma.$transaction([
@@ -149,15 +150,38 @@ export const saveCategory = (input: {
   sortOrder?: number;
 }) =>
   input.id
-    ? prisma.category.update({ where: { id: input.id }, data: input })
+    ? prisma.category.update({
+        where: { id: input.id },
+        data: {
+          name: input.name,
+          slug: input.slug,
+          description: input.description ?? null,
+          sortOrder: input.sortOrder,
+        },
+      })
     : prisma.category.create({ data: input });
-export const removeCategory = (id: string) =>
-  prisma.$transaction(async (tx) => {
-    const count = await tx.product.count({ where: { categoryId: id } });
-    return count
-      ? tx.category.update({ where: { id }, data: { isActive: false } })
-      : tx.category.delete({ where: { id } });
+export const findCategoryConflict = (slug: string, name: string, id?: string) =>
+  prisma.category.findFirst({
+    where: {
+      ...(id ? { id: { not: id } } : {}),
+      OR: [{ slug }, { name: { equals: name, mode: "insensitive" } }],
+    },
+    select: { id: true },
   });
+export const removeCategory = async (id: string) => {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const count = await tx.product.count({ where: { categoryId: id } });
+      return count
+        ? tx.category.update({ where: { id }, data: { isActive: false } })
+        : tx.category.delete({ where: { id } });
+    });
+  } catch (error) {
+    // A product may acquire this category between COUNT and DELETE.
+    if (classifyPrismaError(error).code !== "P2003") throw error;
+    return prisma.category.update({ where: { id }, data: { isActive: false } });
+  }
+};
 export const listBanners = () =>
   prisma.banner.findMany({ orderBy: { createdAt: "desc" } });
 export const findBanner = (id: string) =>

@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
+import { useActionState, useState, useRef } from "react";
+import { ProductImagePicker } from "./product-image-picker";
+import { submitPreparedProductAction } from "@/features/products/client-submit";
 import { useFormStatus } from "react-dom";
 import {
   changeProductCoverAction,
@@ -18,15 +20,25 @@ type ProductImage = {
   sortOrder: number;
 };
 
-function ActionButton({ children }: { children: React.ReactNode }) {
+function ActionButton({
+  children,
+  preparing = false,
+}: {
+  children: React.ReactNode;
+  preparing?: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || preparing}
       className="min-h-11 rounded-md border border-neutral-300 px-3 py-2 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-60"
     >
-      {pending ? "Memproses…" : children}
+      {preparing
+        ? "Menyiapkan foto…"
+        : pending
+          ? "Mengunggah / memproses…"
+          : children}
     </button>
   );
 }
@@ -55,8 +67,20 @@ export function ProductImageManager({
   images: ProductImage[];
   readOnly?: boolean;
 }) {
+  const [preparing, setPreparing] = useState(false);
+  const submitting = useRef(false);
   const [uploadState, uploadAction] = useActionState(
-    uploadProductImagesAction.bind(null, productId),
+    async (state: typeof initialProductActionState, data: FormData) => {
+      try {
+        return await submitPreparedProductAction(
+          uploadProductImagesAction.bind(null, productId),
+          state,
+          data,
+        );
+      } finally {
+        submitting.current = false;
+      }
+    },
     initialProductActionState,
   );
   const remaining = 5 - images.length;
@@ -128,22 +152,19 @@ export function ProductImageManager({
       )}
 
       {!readOnly && remaining > 0 ? (
-        <form action={uploadAction} className="mt-6">
-          <label
-            htmlFor="additional-images"
-            className="font-semibold text-neutral-800"
-          >
-            Tambah foto
-          </label>
-          <input
+        <form
+          action={uploadAction}
+          onSubmit={(event) => {
+            if (preparing || submitting.current) event.preventDefault();
+            else submitting.current = true;
+          }}
+          className="mt-6"
+        >
+          <ProductImagePicker
             id="additional-images"
-            name="images"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
+            maximum={remaining}
             required
-            className="mt-2 min-h-11 w-full rounded-md border border-neutral-300 bg-white px-3 py-2"
-            aria-describedby="additional-images-help"
+            onBusy={setPreparing}
           />
           <p
             id="additional-images-help"
@@ -152,7 +173,7 @@ export function ProductImageManager({
             Anda dapat menambah hingga {remaining} foto lagi.
           </p>
           <div className="mt-3">
-            <ActionButton>Unggah Foto</ActionButton>
+            <ActionButton preparing={preparing}>Unggah Foto</ActionButton>
           </div>
           <Feedback state={uploadState} />
         </form>

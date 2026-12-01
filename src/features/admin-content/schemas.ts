@@ -5,7 +5,13 @@ const optional = (max: number) =>
     z.string().max(max).optional(),
   );
 export const categorySchema = z.object({
-  name: z.string().trim().min(2).max(100),
+  name: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .regex(/[a-z0-9]/i, "Nama kategori harus memuat huruf atau angka.")
+    .transform((value) => value.normalize("NFKC").replace(/\s+/g, " ")),
   description: optional(500),
   sortOrder: z.coerce.number().int().min(0).max(999).optional(),
 });

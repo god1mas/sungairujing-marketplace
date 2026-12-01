@@ -20,6 +20,7 @@ import {
   uploadProductImages,
 } from "@/services/merchant-product-service";
 import type { ProductActionState } from "./action-state";
+import { productUploadFitsBudget } from "./upload-budget";
 
 const parseProductForm = (formData: FormData) =>
   productInputSchema.safeParse({
@@ -67,6 +68,12 @@ export const createProductAction = async (
   _state: ProductActionState,
   formData: FormData,
 ): Promise<ProductActionState> => {
+  if (!productUploadFitsBudget(formData))
+    return {
+      success: false,
+      message:
+        "Total ukuran unggahan terlalu besar. Pilih ulang foto agar diperkecil otomatis.",
+    };
   const parsed = parseProductForm(formData);
   if (!parsed.success) {
     return {
@@ -102,6 +109,12 @@ export const uploadProductImagesAction = async (
   _state: ProductActionState,
   formData: FormData,
 ): Promise<ProductActionState> => {
+  if (!productUploadFitsBudget(formData))
+    return {
+      success: false,
+      message:
+        "Total ukuran unggahan terlalu besar. Pilih ulang foto agar diperkecil otomatis.",
+    };
   const id = productIdSchema.safeParse(productId);
   const files = formData
     .getAll("images")

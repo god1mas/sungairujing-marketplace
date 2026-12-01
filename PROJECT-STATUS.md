@@ -1,5 +1,13 @@
 # Project Status
 
+## Phase 5A — targeted dependency security remediation
+
+The controlled hotfix release stopped before push because the full npm audit found a critical `cross-spawn@7.0.6` advisory through development-only `eslint`. The compatible transitive resolution is now `cross-spawn@7.1.2` in `package-lock.json`; `package.json`, existing overrides, and all four approved hotfix commits are unchanged. Full and production-only audits now have zero high/critical findings; 11 and 5 moderate findings respectively remain for separate review. Focused category/upload tests (26 PASS), the complete two-shard Vitest suite (418 PASS / 4 SKIP), lint, typecheck, format check, and Next.js/Serwist build (30 pages) pass. This remediation is local only; the Phase 5 push, PR, merge, and Production deployment have not started. The Production P2024 root cause remains unverified.
+
+## Local Production hotfix — 1 December 2026 integration
+
+The category, product-image, and bounded catalog-read fixes are integrated as focused **local-only commits** on `release/production-hotfix-20261130` in the primary workspace, based on `origin/main` at `3347c408`. The original 58-file work and 31-file hotfix have separate recoverable local checkpoints; the six compact catalog UI files remain excluded from this release. Full Vitest coverage via two bounded shards: 418 PASS / 4 SKIP; separate real local Storage integration: 3 PASS; disposable authentication integration: 1 PASS; Playwright local-provider workflow: 1 PASS at 320/360/390/1440 px, including five stored product photos in one CREATE request of 2,015,071 bytes. The QA database and product Storage objects were clean afterward. Lint, typecheck, full format check, Next.js/Serwist build, and `git diff --check` pass. No push or deployment is authorized. Production P2024 upstream root cause remains **UNVERIFIED**; this release contains a mitigation, not a proven resolution. Banner and private-evidence upload transport limitations remain. See `docs/PRODUCTION-HOTFIX-2026-11-30.md` for evidence and release prerequisites.
+
 ## Current Phase
 
 Post-baseline Admin Username Authentication Migration — **PRODUCTION AUTHENTICATION VERIFIED; GIT RECONCILIATION PENDING**. The additive Production migration and exact-ID username provisioning passed. Deployment `dpl_D1CpvYqv5RbQGUyJHqyXFpC4pp3K` is live at `https://umkmdesasungairujing.web.id` from the verified release source snapshot `304a77760177fd1bd569a71d516ef8a4a81b06f9`. Operator-controlled Super Admin and Merchant authentication checks passed. Preview-specific tests were skipped by operator decision. Password rotation and reconciliation of `origin/main` remain pending; no new Production deployment is authorized by this status update.

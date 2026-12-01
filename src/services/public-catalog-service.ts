@@ -11,6 +11,7 @@ import {
   type CatalogQuery,
 } from "@/features/catalog/catalog-query";
 import { logPublicCatalogFailure } from "./public-catalog-diagnostic";
+import { withTransientReadRecovery } from "@/lib/db/transient-read";
 
 export type PublicProductCard = {
   id: string;
@@ -53,10 +54,12 @@ export const getPublicCatalog = async (
 ): Promise<PublicCatalog> => {
   let result;
   try {
-    result = await (dependencies.findCatalog ?? findPublicCatalog)({
-      query,
-      pageSize: CATALOG_PAGE_SIZE,
-    });
+    result = await withTransientReadRecovery("product-catalog-query", () =>
+      (dependencies.findCatalog ?? findPublicCatalog)({
+        query,
+        pageSize: CATALOG_PAGE_SIZE,
+      }),
+    );
   } catch (error) {
     logPublicCatalogFailure("product-catalog-query", error);
     throw error;
@@ -95,7 +98,7 @@ export const getPublicCatalogFilterOptions = async (
   findOptions: () => Promise<PublicCatalogFilterOptions> = findPublicCatalogFilterOptions,
 ) => {
   try {
-    return await findOptions();
+    return await withTransientReadRecovery("filter-options-query", findOptions);
   } catch (error) {
     logPublicCatalogFailure("filter-options-query", error);
     throw error;
