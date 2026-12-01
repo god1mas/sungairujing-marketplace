@@ -11,7 +11,7 @@ const db = vi.hoisted(() => ({
   },
   moderationAction: { create: vi.fn() },
   merchantMembership: { count: vi.fn() },
-  user: { update: vi.fn() },
+  user: { findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
   product: { count: vi.fn() },
   category: { count: vi.fn(), update: vi.fn(), delete: vi.fn() },
   featuredMerchant: { count: vi.fn(), create: vi.fn(), findMany: vi.fn() },
@@ -135,6 +135,8 @@ describe("admin content repository", () => {
     });
     expect(db).not.toHaveProperty("report.deleteMany");
     expect(result).toEqual({
+      releasedAccounts: 0,
+      retainedAccounts: 0,
       storageReferences: [
         { bucket: "publicMedia", path: "merchants/m/logo.webp" },
         {
@@ -147,5 +149,104 @@ describe("admin content repository", () => {
         },
       ],
     });
+  });
+
+  it("releases only an active ordinary orphan account after merchant deletion", async () => {
+    db.merchant.findUnique.mockResolvedValue({
+      name: "Warung Lama",
+      logoStorageKey: null,
+      memberships: [{ userId: "former-owner" }],
+      products: [],
+      verificationSubmissions: [],
+    });
+    db.merchantMembership.count.mockResolvedValue(0);
+    db.user.findUnique.mockResolvedValue({
+      globalRole: "USER",
+      isActive: true,
+      adminUsername: null,
+      _count: {
+        moderationActions: 0,
+        createdBanners: 0,
+        createdFeaturedMerchants: 0,
+        suspendedMerchants: 0,
+        suspendedProducts: 0,
+        reviewedVerificationSubmissions: 0,
+        reviewedReports: 0,
+      },
+    });
+    const result = await permanentlyDeleteMerchant({
+      id: "merchant",
+      actorUserId: "admin",
+    });
+    expect(db.user.delete).toHaveBeenCalledWith({
+      where: { id: "former-owner" },
+    });
+    expect(result).toEqual({
+      storageReferences: [],
+      releasedAccounts: 1,
+      retainedAccounts: 0,
+    });
+  });
+
+  it.each([
+    [
+      "inactive",
+      { globalRole: "USER", isActive: false, adminUsername: null, _count: {} },
+    ],
+    [
+      "admin",
+      {
+        globalRole: "SUPER_ADMIN",
+        isActive: true,
+        adminUsername: "admin",
+        _count: {},
+      },
+    ],
+    [
+      "audit actor",
+      {
+        globalRole: "USER",
+        isActive: true,
+        adminUsername: null,
+        _count: { moderationActions: 1 },
+      },
+    ],
+  ])("retains a %s account and its number", async (_label, user) => {
+    db.merchant.findUnique.mockResolvedValue({
+      name: "Warung",
+      logoStorageKey: null,
+      memberships: [{ userId: "owner" }],
+      products: [],
+      verificationSubmissions: [],
+    });
+    db.merchantMembership.count.mockResolvedValue(0);
+    db.user.findUnique.mockResolvedValue(user);
+    const result = await permanentlyDeleteMerchant({
+      id: "merchant",
+      actorUserId: "admin",
+    });
+    expect(db.user.delete).not.toHaveBeenCalled();
+    expect(result?.retainedAccounts).toBe(1);
+    if (user.globalRole === "SUPER_ADMIN" || !user.isActive)
+      expect(db.user.update).not.toHaveBeenCalled();
+  });
+
+  it("does not change a user who still belongs to another merchant", async () => {
+    db.merchant.findUnique.mockResolvedValue({
+      name: "Warung",
+      logoStorageKey: null,
+      memberships: [{ userId: "owner" }],
+      products: [],
+      verificationSubmissions: [],
+    });
+    db.merchantMembership.count.mockResolvedValue(1);
+    const result = await permanentlyDeleteMerchant({
+      id: "merchant",
+      actorUserId: "admin",
+    });
+    expect(db.user.findUnique).not.toHaveBeenCalled();
+    expect(db.user.delete).not.toHaveBeenCalled();
+    expect(db.user.update).not.toHaveBeenCalled();
+    expect(result?.releasedAccounts).toBe(0);
   });
 });

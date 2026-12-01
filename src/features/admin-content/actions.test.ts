@@ -6,6 +6,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   deleteBanner: vi.fn(),
+  deleteMerchant: vi.fn(),
   redirect: vi.fn(),
   revalidatePath: vi.fn(),
   saveBanner: vi.fn(),
@@ -15,10 +16,15 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/services/admin-content-service", () => ({
   deleteBanner: mocks.deleteBanner,
+  deleteMerchant: mocks.deleteMerchant,
   saveBanner: mocks.saveBanner,
 }));
 
-import { deleteBannerAction, saveBannerAction } from "./actions";
+import {
+  deleteBannerAction,
+  deleteMerchantAction,
+  saveBannerAction,
+} from "./actions";
 
 const redirectSignal = new Error("NEXT_REDIRECT");
 
@@ -58,5 +64,38 @@ describe("banner server action error handling", () => {
 
     await expect(saveBannerAction(new FormData())).rejects.toBe(unexpected);
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+});
+
+describe("merchant deletion feedback", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.redirect.mockImplementation(() => {
+      throw redirectSignal;
+    });
+  });
+
+  it.each([
+    [{ storageCleanupFailed: false, retainedAccounts: 0 }, "/admin/merchants"],
+    [
+      { storageCleanupFailed: true, retainedAccounts: 0 },
+      "/admin/merchants?warning=storage",
+    ],
+    [
+      { storageCleanupFailed: false, retainedAccounts: 1 },
+      "/admin/merchants?warning=account",
+    ],
+    [
+      { storageCleanupFailed: true, retainedAccounts: 1 },
+      "/admin/merchants?warning=storage-account",
+    ],
+  ])("redirects with accurate deletion outcome", async (result, target) => {
+    mocks.deleteMerchant.mockResolvedValue(result);
+    const form = new FormData();
+    form.set("confirmation", "HAPUS Warung");
+    await expect(deleteMerchantAction("merchant-id", form)).rejects.toBe(
+      redirectSignal,
+    );
+    expect(mocks.redirect).toHaveBeenCalledWith(target);
   });
 });

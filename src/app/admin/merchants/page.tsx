@@ -4,10 +4,36 @@ import { PageHeader } from "@/components/admin/page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { getMerchants } from "@/services/admin-content-service";
 
-export default async function Page() {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ warning?: string }>;
+}) {
   const items = await getMerchants();
+  const warning = (await searchParams).warning;
   return (
     <div className="space-y-8">
+      {warning === "storage" || warning === "storage-account" ? (
+        <p
+          role="status"
+          className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          Merchant telah dihapus, tetapi beberapa file belum berhasil
+          dibersihkan dari penyimpanan. Hubungi pengelola untuk peninjauan.
+          {warning === "storage-account"
+            ? " Akun terkait juga tetap disimpan karena alasan keamanan atau riwayat audit; nomor WhatsApp belum dapat didaftarkan ulang."
+            : ""}
+        </p>
+      ) : warning === "account" ? (
+        <p
+          role="status"
+          className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          Merchant telah dihapus. Akun terkait tetap disimpan karena alasan
+          keamanan atau riwayat audit, sehingga nomor WhatsApp belum dapat
+          didaftarkan ulang.
+        </p>
+      ) : null}
       <PageHeader
         title="Merchant"
         description="Tinjau profil, status, dan jumlah produk setiap merchant terdaftar."

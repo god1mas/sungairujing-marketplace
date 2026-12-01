@@ -76,12 +76,19 @@ describe("admin content merchant deletion", () => {
   it("deletes an empty merchant without initializing Storage", async () => {
     mocks.permanentlyDeleteMerchant.mockResolvedValue({
       storageReferences: [],
+      releasedAccounts: 1,
+      retainedAccounts: 0,
     });
     const createStorage = vi.fn();
 
     await expect(
       deleteMerchant(merchantId, "HAPUS Warung Kosong", { createStorage }),
-    ).resolves.toEqual({ storageReferences: [] });
+    ).resolves.toEqual({
+      storageReferences: [],
+      releasedAccounts: 1,
+      retainedAccounts: 0,
+      storageCleanupFailed: false,
+    });
 
     expect(mocks.authorize).toHaveBeenCalledOnce();
     expect(mocks.permanentlyDeleteMerchant).toHaveBeenCalledWith({
@@ -103,7 +110,11 @@ describe("admin content merchant deletion", () => {
         path: "verification/m/submission/evidence.pdf",
       },
     ] as const;
-    mocks.permanentlyDeleteMerchant.mockResolvedValue({ storageReferences });
+    mocks.permanentlyDeleteMerchant.mockResolvedValue({
+      storageReferences,
+      releasedAccounts: 1,
+      retainedAccounts: 0,
+    });
     const objectStorage = storage();
 
     await deleteMerchant(merchantId, "HAPUS Warung Kosong", {
@@ -116,13 +127,15 @@ describe("admin content merchant deletion", () => {
     }
   });
 
-  it("surfaces a Storage cleanup failure after the atomic deletion", async () => {
+  it("reports a partial Storage cleanup failure after the atomic deletion", async () => {
     const cleanupError = new Error("controlled storage cleanup failure");
     const remove = vi
       .fn()
       .mockRejectedValueOnce(cleanupError)
       .mockResolvedValueOnce(undefined);
     mocks.permanentlyDeleteMerchant.mockResolvedValue({
+      releasedAccounts: 1,
+      retainedAccounts: 0,
       storageReferences: [
         { bucket: "publicMedia", path: "merchants/m/logo.webp" },
         {
@@ -136,10 +149,39 @@ describe("admin content merchant deletion", () => {
       deleteMerchant(merchantId, "HAPUS Warung Kosong", {
         createStorage: () => storage(remove),
       }),
-    ).rejects.toBe(cleanupError);
+    ).resolves.toMatchObject({
+      storageCleanupFailed: true,
+      releasedAccounts: 1,
+    });
 
     expect(mocks.permanentlyDeleteMerchant).toHaveBeenCalledOnce();
     expect(remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports Storage initialization failure without implying the database delete rolled back", async () => {
+    mocks.permanentlyDeleteMerchant.mockResolvedValue({
+      storageReferences: [
+        { bucket: "publicMedia", path: "merchants/m/logo.webp" },
+      ],
+      releasedAccounts: 1,
+      retainedAccounts: 0,
+    });
+    await expect(
+      deleteMerchant(merchantId, "HAPUS Warung Kosong", {
+        createStorage: () => {
+          throw new StorageConfigurationError();
+        },
+      }),
+    ).resolves.toMatchObject({ storageCleanupFailed: true });
+    expect(mocks.permanentlyDeleteMerchant).toHaveBeenCalledOnce();
+  });
+
+  it("rejects deletion before database access when authorization fails", async () => {
+    mocks.authorize.mockRejectedValue(new Error("unauthorized"));
+    await expect(
+      deleteMerchant(merchantId, "HAPUS Warung Kosong"),
+    ).rejects.toThrow("unauthorized");
+    expect(mocks.permanentlyDeleteMerchant).not.toHaveBeenCalled();
   });
 });
 
