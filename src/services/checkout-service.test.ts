@@ -71,4 +71,76 @@ describe("prepareWhatsAppCheckout", () => {
     );
     expect(outOfStock.success).toBe(false);
   });
+
+  it("rejects mixed merchants and suspended merchants before building a link", async () => {
+    const secondItem = {
+      productId: "10000000-0000-4000-8000-000000000002",
+      merchantId: "20000000-0000-4000-8000-000000000002",
+      quantity: 1,
+    };
+    const otherMerchantRecord = {
+      ...record,
+      id: secondItem.productId,
+      merchant: {
+        ...record.merchant,
+        id: secondItem.merchantId,
+        slug: "merchant-lain",
+      },
+    };
+    const mixed = await prepareWhatsAppCheckout(
+      { merchantSlug: "dapur-bawean", items: [item, secondItem], buyer },
+      {
+        findProducts: vi.fn().mockResolvedValue([record, otherMerchantRecord]),
+      },
+    );
+    expect(mixed).toMatchObject({ success: false });
+
+    const suspended = await prepareWhatsAppCheckout(
+      { merchantSlug: "dapur-bawean", items: [item], buyer },
+      {
+        findProducts: vi.fn().mockResolvedValue([
+          {
+            ...record,
+            merchant: { ...record.merchant, status: "SUSPENDED" },
+          },
+        ]),
+      },
+    );
+    expect(suspended).toMatchObject({ success: false });
+  });
+
+  it("uses current server prices and quantities for a multi-product message", async () => {
+    const secondItem = {
+      productId: "10000000-0000-4000-8000-000000000002",
+      merchantId: item.merchantId,
+      quantity: 3,
+    };
+    const secondRecord = {
+      ...record,
+      id: secondItem.productId,
+      name: "Kue Uji",
+      price: new Prisma.Decimal("5000.00"),
+    };
+    const result = await prepareWhatsAppCheckout(
+      {
+        merchantSlug: "dapur-bawean",
+        items: [item, secondItem],
+        buyer: { ...buyer, note: "Mohon konfirmasi" },
+      },
+      {
+        findProducts: vi.fn().mockResolvedValue([record, secondRecord]),
+        referenceCode: () => "SRM-261214-TEST",
+      },
+    );
+    expect(result).toMatchObject({ success: true, estimatedTotal: "50000.00" });
+    if (result.success) {
+      const message = new URL(result.whatsappUrl).searchParams.get("text");
+      expect(result.whatsappUrl).toMatch(/^https:\/\/wa\.me\/6281234567890\?/);
+      expect(message).toContain("Kerupuk Ikan");
+      expect(message).toContain("Kue Uji");
+      expect(message).toContain("Mohon konfirmasi");
+      expect(message).toContain("SRM-261214-TEST");
+      expect(message).toContain("50.000");
+    }
+  });
 });
